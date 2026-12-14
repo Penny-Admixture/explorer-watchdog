@@ -47,3 +47,8 @@ Tray menu: Check now / Restart Explorer now / Open log / Quit.
 - `run.bat` — pyw launcher (failures go to `launch-errors.log`, no pause)
 - `launch-hidden.vbs` — style-0 hidden launcher
 - `explorer-watchdog.log` — created at runtime
+
+
+## Manual hotkey (2026-12-14)
+
+Ctrl+Shift+7 runs from independent explorer_hotkey.py RegisterHotKey process. If Shell_TrayWnd or Progman exists it logs a no-op; if both are absent it launches C:\Windows\explorer.exe once with debounce. Automatic watchdog is not enabled by this unit. See HOTKEY.md.
