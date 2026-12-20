@@ -1,1 +1,16 @@
-{"unit": 3, "status": "password_hotkey_installed_pending_physical_keypress", "hotkeys": ["Ctrl+Shift+7", "Ctrl+Shift+8"], "automatic_watchdog": "not_enabled", "tests": 22, "overlay_font": "Better Together Script", "hold_ms": 1100, "fade_ms": 700, "passwords_file": "C:\\\\Users\\\\llm_development\\\\passwords.txt", "passwords_file_present_20261220": true}
+{
+ "unit": 4,
+ "status": "csv_importer_installed_pending_csv_path",
+ "hotkeys": [
+  "Ctrl+Shift+7",
+  "Ctrl+Shift+8"
+ ],
+ "automatic_watchdog": "not_enabled",
+ "tests": 30,
+ "overlay_font": "Better Together Script",
+ "hold_ms": 1100,
+ "fade_ms": 700,
+ "passwords_file": "C:\\\\Users\\\\llm_development\\\\passwords.txt",
+ "passwords_file_present_20261220": true,
+ "importer": "import_passwords_csv.py hostname|username, dry-run default, --apply backup+atomic, counts only"
+}
