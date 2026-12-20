@@ -48,3 +48,25 @@ Stop/uninstall: kill the pythonw.exe process running
 explorer_hotkey.py (Task Manager, or Stop-Process by command-line
 match), and delete the HKCU Run value ExplorerHotkey to stop
 autostart. That removes both Ctrl+Shift+7 and Ctrl+Shift+8.
+
+## Importing an Ace/Chromium passwords CSV (2026-12-20)
+
+import_passwords_csv.py merges a browser passwords export
+(name,url,username,password) into passwords.txt. Imported accounts
+are keyed hostname|username, because one site has many accounts:
+
+    accounts.google.com|someone@example.com=Dummy-Value-123!
+
+Lines split on the first = only, so passwords containing = survive.
+Existing comments, order, and the special= entry are preserved.
+Same key with a changed password updates in place; new keys append
+under an imported-accounts comment. Output is counts only
+(added/updated/unchanged/skipped); usernames and values are never
+printed. Dry run is the default; --apply writes, after making a
+timestamped passwords.txt.bak-YYYYMMDD-HHMMSS backup, atomically.
+
+    cd C:\Users\llm_development\explorer-watchdog
+    py -3.10 import_passwords_csv.py "C:\path\to\export.csv"
+    py -3.10 import_passwords_csv.py "C:\path\to\export.csv" --apply
+
+Tests: test_import_passwords_csv.py (dummy values only).

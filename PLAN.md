@@ -22,3 +22,10 @@ unicode (never clipboard), waits for modifier release, 0.5 s
 debounce, pink cursive overlay without showing the value, log
 timestamps/outcomes only. Missing file or entry types nothing and
 says so in the overlay. No template file is created.
+
+Unit 4 (2026-12-20): Ace/Chromium passwords CSV importer,
+import_passwords_csv.py in the same repo. hostname|username keys,
+special= untouched, comments/order preserved, dedupe by key,
+update-in-place on changed password, append new, dry run default,
+--apply with timestamped backup + atomic write, counts-only output
+(no usernames or values ever printed), dummy-only tests.
