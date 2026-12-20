@@ -13,3 +13,12 @@ topmost, color-key transparent, click-through, no-activate, tool
 window. Large pink Better Together Script cursive with teal shadow,
 1100 ms hold plus 700 ms fade. Messages for noop, launched, and
 debounced. Automatic watchdog stays disabled.
+
+Unit 3 (2026-12-20): Ctrl+Shift+8 special password typer in the
+same independent RegisterHotKey process. Reads special= from
+C:\Users\llm_development\passwords.txt fresh per press
+(name=value, # comments, api-keys.txt format), types via SendInput
+unicode (never clipboard), waits for modifier release, 0.5 s
+debounce, pink cursive overlay without showing the value, log
+timestamps/outcomes only. Missing file or entry types nothing and
+says so in the overlay. No template file is created.

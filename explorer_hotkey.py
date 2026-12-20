@@ -14,6 +14,12 @@ with a teal shadow. The overlay is topmost, transparent, click-through,
 never activated, and has no taskbar button, so it steals no focus.
 Process-name existence is not used as shell proof, because folder-window
 explorer.exe processes can survive a dead shell.
+
+Ctrl+Shift+8 types the special= entry from
+C:\\Users\\llm_development\\passwords.txt at the cursor, read fresh on
+every press. Typing is SendInput unicode, never the clipboard, so
+clipboard history and contents are untouched. The value is never
+logged, printed, or shown in the overlay.
 """
 
 import ctypes
@@ -25,23 +31,34 @@ import time
 import traceback
 from ctypes import wintypes
 
-VERSION = 3
+VERSION = 4
 APP_NAME = "ExplorerHotkey"
 AUMID = "PennyAdmixture.ExplorerWatchdog.Hotkey"
 EXPLORER_EXE = r"C:\Windows\explorer.exe"
 POWERSHELL_EXE = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 DEBOUNCE_S = 5.0
 HOTKEY_ID = 1
+PASSWORD_HOTKEY_ID = 2
 MOD_CONTROL = 0x0002
 MOD_SHIFT = 0x0004
 MOD_NOREPEAT = 0x4000
 VK_7 = 0x37
+VK_8 = 0x38
+VK_CONTROL = 0x11
+VK_SHIFT = 0x10
 WM_HOTKEY = 0x0312
+PASSWORDS_PATH = r"C:\Users\llm_development\passwords.txt"
+PASSWORD_DEBOUNCE_S = 0.5
+MODIFIER_RELEASE_TIMEOUT_S = 3.0
 
 MESSAGES = {
     "noop": "Ctrl+Shift+7 - Explorer already running",
     "launched": "Ctrl+Shift+7 - Explorer restart",
     "debounced": "Ctrl+Shift+7 - Explorer restart already requested",
+    "inserted": "Ctrl+Shift+8 - special inserted",
+    "missing_file": "Ctrl+Shift+8 - passwords.txt missing",
+    "no_special": "Ctrl+Shift+8 - no special entry",
+    "password_debounced": "Ctrl+Shift+8 - already inserted",
 }
 # Girly cursive first, all verified installed on Penny's PC 2026-12-14
 # (registry entry plus exact GDI face match, no missing glyphs).
@@ -167,6 +184,128 @@ def handle_hotkey(state, now=None, present=None, launcher=None, overlay=None):
         result = "launched"
     overlay(MESSAGES[result])
     return result
+
+
+# ---- Ctrl+Shift+8: type special= from passwords.txt ----
+
+def read_special(path=PASSWORDS_PATH):
+    """Return (status, value). Status: ok, missing_file, no_special.
+
+    Format matches api-keys.txt: one name=value line per entry, blank
+    lines and # comments ignored. The value is returned to the caller
+    only; it is never logged here.
+    """
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            lines = fh.readlines()
+    except FileNotFoundError:
+        return "missing_file", None
+    except OSError:
+        log.error("passwords file unreadable: %s", path)
+        return "missing_file", None
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in line:
+            continue
+        name, _, value = line.partition("=")
+        if name.strip().lower() == "special":
+            value = value.strip()
+            if value:
+                return "ok", value
+            return "no_special", None
+    return "no_special", None
+
+
+def utf16_units(text):
+    """UTF-16 code units of text, for KEYEVENTF_UNICODE SendInput."""
+    raw = text.encode("utf-16-le")
+    return [raw[i] | (raw[i + 1] << 8) for i in range(0, len(raw), 2)]
+
+
+def wait_modifiers_released(timeout=MODIFIER_RELEASE_TIMEOUT_S,
+                            key_state=None, sleep=None, clock=None):
+    """Wait until Ctrl, Shift, and 8 are physically released.
+
+    Typing while Ctrl/Shift are still held would turn the password
+    into shortcuts and shifted characters. Returns True on release,
+    False on timeout (caller types anyway; the hotkey press itself
+    proves intent and a stuck modifier reading should not eat it).
+    """
+    if key_state is None:
+        key_state = lambda vk: user32.GetAsyncKeyState(vk) & 0x8000
+    sleep = time.sleep if sleep is None else sleep
+    clock = time.monotonic if clock is None else clock
+    deadline = clock() + timeout
+    while clock() < deadline:
+        if not (key_state(VK_CONTROL) or key_state(VK_SHIFT)
+                or key_state(VK_8)):
+            return True
+        sleep(0.01)
+    return False
+
+
+def type_unicode(text):
+    """Type text at the cursor via SendInput. Never the clipboard."""
+    wait_modifiers_released()
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+                    ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD),
+                    ("dwExtraInfo", ctypes.c_void_p)]
+
+    class INPUT(ctypes.Structure):
+        class _U(ctypes.Union):
+            _fields_ = [("ki", KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+    INPUT_KEYBOARD = 1
+    KEYEVENTF_KEYUP = 0x0002
+    KEYEVENTF_UNICODE = 0x0004
+    events = []
+    for unit in utf16_units(text):
+        for flags in (KEYEVENTF_UNICODE,
+                      KEYEVENTF_UNICODE | KEYEVENTF_KEYUP):
+            event = INPUT()
+            event.type = INPUT_KEYBOARD
+            event.u.ki.wVk = 0
+            event.u.ki.wScan = unit
+            event.u.ki.dwFlags = flags
+            events.append(event)
+    array = (INPUT * len(events))(*events)
+    sent = user32.SendInput(len(events), array, ctypes.sizeof(INPUT))
+    if sent != len(events):
+        log.error("SendInput sent %s of %s events, win32 error %d",
+                  sent, len(events), ctypes.get_last_error())
+        return False
+    return True
+
+
+def handle_password_hotkey(state, now=None, reader=None, typer=None,
+                           overlay=None):
+    """One Ctrl+Shift+8 press. Returns a MESSAGES key.
+
+    Logs timestamps and outcomes only, never the value or its length.
+    """
+    now = time.monotonic() if now is None else now
+    reader = read_special if reader is None else reader
+    typer = type_unicode if typer is None else typer
+    overlay = show_overlay_async if overlay is None else overlay
+    if now - state.get("last_password", -1e9) < PASSWORD_DEBOUNCE_S:
+        log.info("Ctrl+Shift+8: debounced")
+        result = "password_debounced"
+        overlay(MESSAGES[result])
+        return result
+    status, value = reader()
+    if status != "ok":
+        log.info("Ctrl+Shift+8: %s", status)
+        overlay(MESSAGES[status])
+        return status
+    state["last_password"] = now
+    typer(value)
+    log.info("Ctrl+Shift+8: special inserted")
+    overlay(MESSAGES["inserted"])
+    return "inserted"
 
 
 # ---- fading overlay (child process, pure Win32, no Explorer) ----
@@ -408,6 +547,16 @@ def main(argv=None):
         result = handle_hotkey({})
         print(result)
         return 0
+    if "--simulate-password-hotkey" in argv:
+        # Test hook: --passwords-file <dummy path> overrides the real
+        # file so tests never touch Penny's passwords.txt values.
+        path = PASSWORDS_PATH
+        if "--passwords-file" in argv:
+            path = argv[argv.index("--passwords-file") + 1]
+        result = handle_password_hotkey(
+            {}, reader=lambda: read_special(path))
+        print(result)
+        return 0
     kill_duplicates()
     ensure_autostart()
     if not user32.RegisterHotKey(
@@ -417,10 +566,21 @@ def main(argv=None):
         log.error("RegisterHotKey Ctrl+Shift+7 FAILED win32 error %d "
                   "(1409 means already registered)", err)
         return 3
+    if not user32.RegisterHotKey(
+        None, PASSWORD_HOTKEY_ID,
+        MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_8
+    ):
+        err = ctypes.get_last_error()
+        log.error("RegisterHotKey Ctrl+Shift+8 FAILED win32 error %d "
+                  "(1409 means already registered)", err)
+        user32.UnregisterHotKey(None, HOTKEY_ID)
+        return 3
     log.info("ExplorerHotkey v%d pid=%d exe=%s script=%s", VERSION,
              os.getpid(), sys.executable, os.path.abspath(__file__))
     log.info("RegisterHotKey Ctrl+Shift+7 SUCCESS; manual only, "
              "automatic watchdog not running; fading overlay on")
+    log.info("RegisterHotKey Ctrl+Shift+8 SUCCESS; types special= "
+             "from passwords.txt, read fresh per press, no clipboard")
     state = {}
     msg = wintypes.MSG()
     try:
@@ -435,8 +595,16 @@ def main(argv=None):
                 except Exception:
                     log.error("hotkey handler crash:\n%s",
                               traceback.format_exc())
+            elif (msg.message == WM_HOTKEY
+                    and msg.wParam == PASSWORD_HOTKEY_ID):
+                try:
+                    handle_password_hotkey(state)
+                except Exception:
+                    log.error("password hotkey handler crash:\n%s",
+                              traceback.format_exc())
     finally:
         user32.UnregisterHotKey(None, HOTKEY_ID)
+        user32.UnregisterHotKey(None, PASSWORD_HOTKEY_ID)
 
 
 if __name__ == "__main__":

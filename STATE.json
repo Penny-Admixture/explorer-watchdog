@@ -1,1 +1,1 @@
-{"unit": 2, "status": "overlay_installed_pending_physical_keypress", "hotkey": "Ctrl+Shift+7", "automatic_watchdog": "not_enabled", "tests": 12, "overlay_font": "Better Together Script", "hold_ms": 1100, "fade_ms": 700}
+{"unit": 3, "status": "password_hotkey_installed_pending_physical_keypress", "hotkeys": ["Ctrl+Shift+7", "Ctrl+Shift+8"], "automatic_watchdog": "not_enabled", "tests": 22, "overlay_font": "Better Together Script", "hold_ms": 1100, "fade_ms": 700, "passwords_file": "C:\\\\Users\\\\llm_development\\\\passwords.txt", "passwords_file_present_20261220": true}
